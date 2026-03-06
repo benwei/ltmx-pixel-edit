@@ -1,0 +1,112 @@
+Features v1.0
+
+- support width 10 blocks and height 20 blocks to indicate 200 pixels image
+- There are 10x20 grid, means there are 200 square box
+  - square box render on html page 20px size
+  - each square box means 1 real pixel with 24bits R,G,B color
+- two color maps on the right side, the use case
+  - first map for foreground color
+  - second map for background color
+  - choose a color on color map
+  - mouse left click box set selected color in first map
+  - mouse right click box set selected color in second map
+  - click and drag supported for painting multiple pixels
+- Tools area below the main toolbar — four labeled frames grouping related controls:
+
+  - Draw frame: shape drawing tools
+    - Pencil: default freehand pixel painting (left-click fg, right-click bg, drag supported)
+    - Line: click-drag to draw a straight line (Bresenham)
+    - Rect: click-drag to draw a rectangle outline
+    - Circle: click-drag to draw a circle outline (center = mousedown, radius = drag distance)
+    - Triangle: three consecutive clicks define the three vertices; live preview while moving mouse
+    - Fill: click a pixel to flood-fill contiguous same-color region
+    - Solid Fill checkbox: when checked, Rect/Circle/Triangle are drawn filled with solid color instead of outline only
+    - Each tool button shows an SVG icon with a tooltip (title) describing its function
+    - Active tool is highlighted; switching tool resets any in-progress shape
+    - All shapes use foreground color (left-click) or background color (right-click)
+    - Shape drag shows live preview; final pixels are committed on mouse release
+
+  - Mosaic frame: mosaic pixelation controls
+    - Mosaic tool button (active/inactive toggle like other tools):
+      - When active, uses two-click region selection to apply block-averaging
+      - First click sets the starting corner; a dashed orange overlay previews the selected region as the mouse moves
+      - Second click sets the opposite corner and applies mosaic to the entire rectangular region
+      - Each block in the selected region averages the RGB values of all its pixels and repaints them with that average color
+      - Switching tools resets any in-progress mosaic selection and hides the overlay
+    - Block size input (integer, 2–5, default 2) controls tile size; native spinner buttons are hidden to prevent overlap — use keyboard Up/Down arrows or type directly
+    - Detect button (in main toolbar): scans the canvas for uniform-color blocks aligned to the current block size grid
+      - Outputs each detected region as (x1, y1, x2, y2) with its color to the log textarea
+      - Coordinates are canvas pixel indices (x: 0–9, y: 0–19)
+      - Respects the ignore-colors whitelist; matching colors are excluded from results
+
+  - Text frame: text placement and typography controls
+    - Text tool button: click a pixel on the canvas to place text at that position
+      - A dashed-border overlay appears at the click position; type to edit text
+      - Live preview: canvas updates on every keystroke using the foreground color
+      - Enter commits the text; Escape cancels and restores the canvas
+      - Clicking elsewhere on the canvas commits the current text and starts a new placement
+      - The text input rectangle is movable: drag the "⠿ Text" handle at the top of the overlay to reposition it; snaps to pixel grid; preview updates live while dragging
+    - Font name: combobox with system font list (Arial, Helvetica, Verdana, etc.) in the Text frame
+    - Font size: number input (range 4–16px, default 8) in the Text frame; native spinner hidden — use keyboard Up/Down or type directly
+    - Anti-alias checkbox (AA, default off): when unchecked, edge pixels are hard-thresholded (alpha ≥ 128 → pure fg color; otherwise bg is preserved); when checked, canvas alpha is blended smoothly with the background
+    - Opacity: range slider (1–100%, default 100%) in the Text frame; controls text transparency; live preview updates while dragging; works in both AA modes
+  - Canvas frame: grid dimension, zoom, and display settings
+    - W × H text inputs (W: 1–200, default 10; H: 1–200, default 20): set canvas dimensions; implemented as type="text" with inputmode="numeric" to allow free typing without browser step constraints
+    - Aspect ratio lock checkbox (lock icon, between W and H): when checked, changing W proportionally updates H and vice versa, maintaining the locked W:H ratio; ratio is captured at the moment the lock is enabled
+    - Resize button (four-corner icon): applies the new W×H, resets any in-progress tool state; also triggered by pressing Enter in either input
+    - Clear checkbox (default on): when checked, all pixels are reset to white on resize; when unchecked, existing pixel data is preserved — pixels that fit in the new dimensions are kept, new cells are filled white
+    - Zoom range slider (4–64 px, step 2, default 20): resizes each pixel cell; displays as percentage (100% = 20 px default); canvas scrolls automatically when zoomed beyond the visible area
+    - Grid checkbox (default on): shows/hides 0.5 px inset grid lines on each pixel cell
+
+- Auto sync checkbox default: disabled by default
+
+- Mosaic region log area (below hex output):
+  - Read-only textarea showing detect results
+  - Clear Log button: clears only the log textarea, does not affect the canvas
+  - Ignore colors input: comma-separated hex colors (e.g. #FFFFFF,#000000) to exclude from detection
+- Toolbar (top banner)
+  - All action buttons use SVG icon glyphs with tooltip titles; no visible text labels
+  - Buttons are grouped with thin separators: [file ops | clipboard | canvas ops | auto-sync]
+  - Export icon (download arrow): generates hex code of box pixels in hex format
+    - output is formatted as "RR GG BB" per pixel, two spaces between pixels, one row per line
+    - the hex data is displayed on the textarea below the canvas area
+  - Hex String icon (#): exports all pixel colors as a single continuous hex string without spaces
+    - all 200 pixels are concatenated into one line (600 hex characters total)
+  - Load File icon (folder): loads a hex string from a text file and renders it on the canvas
+    - file contains a continuous hex string (e.g. FF8040...), whitespace is ignored
+    - must contain at least 1200 hex characters (200 pixels × 6 chars each)
+    - a determinate progress bar appears below the toolbar while the file is being read; fills 0→100% via FileReader.onprogress and auto-hides 150ms after completion; no CSS transition so updates are instant
+  - Load Image icon (frame with up-arrow): opens a floating modal dialog to configure and load any browser-supported image (PNG, JPG, GIF, BMP, WebP) onto the canvas
+    - dialog contains:
+      - File row: displays selected filename; Open… button triggers the OS file picker
+      - A. Long side px: number input (16–256, default 64) — the image is downsampled so its longest axis equals this value in pixels
+      - B. Resize canvas grid to fit image ratio: checkbox — when checked, W×H of the canvas grid is rebuilt to match the image's actual aspect ratio before painting; when unchecked the existing grid dimensions are kept and the image is letterboxed
+      - Progress bar: indeterminate sliding animation (0.6s cycle) shown after clicking OK while the image decodes; auto-hides 350ms after completion
+      - ✓ OK button: begins loading (disabled until a file is selected)
+      - ✗ Cancel button: closes the dialog without loading; clicking the backdrop also cancels
+    - image is scaled so its long side equals the A value; the short side is scaled proportionally
+    - image is placed onto the canvas with contain / letterbox mode: centered, remaining bars filled white
+    - each output pixel's RGB is sampled from the scaled result; alpha is discarded
+    - after load completes, zoom is automatically set so the full canvas fits within the visible window (respects both the 70 vw width and 72 vh height canvas constraints; takes the minimum of fit-width and fit-height cell sizes)
+  - Copy icon (two overlapping pages): copies the latest pixel colors from the canvas to the clipboard
+    - always reflects the current state of all 200 pixels regardless of textarea content
+    - also syncs the hex output textarea with the generated hex string
+    - icon briefly changes to ✓ as confirmation
+  - Paste icon (clipboard): reads a hex string from the clipboard and renders it on the canvas
+    - whitespace is ignored; must contain at least 1200 hex characters
+    - also populates the hex output textarea
+  - Save As icon (floppy disk): downloads the latest pixel colors from the canvas as a hex string
+    - always reflects the current state of all 200 pixels regardless of textarea content
+    - default filename: pixels.hex
+  - Save PNG icon (image/photo): renders the canvas to an offscreen HTML5 Canvas and downloads it as a PNG
+    - output is at true pixel resolution: exactly W × H pixels (1 output pixel per grid pixel), independent of zoom
+    - each pixel is written as 24-bit RGB (R, G, B each 8 bits) with full opacity (alpha = 255)
+    - pixel data is written directly via ImageData for exact color fidelity
+    - default filename: pixels_WxH.png (e.g. pixels_10x20.png)
+  - Detect icon (magnifier): scans the canvas for uniform mosaic blocks (see Mosaic frame above)
+  - Clear icon (trash bin): sets all 200 pixels to white
+  - Auto sync checkbox: when checked, the hex output textarea updates automatically on every pixel change
+
+## History
+
+- v1.0 — initial release: 10×20 pixel canvas, foreground/background color maps, pencil/line/rect/circle/triangle/fill draw tools, mosaic tool with block detection, text placement tool, canvas resize with aspect-ratio lock, zoom slider, grid toggle, hex export/import, clipboard copy/paste, save-as hex, save PNG, load image modal, auto-sync
